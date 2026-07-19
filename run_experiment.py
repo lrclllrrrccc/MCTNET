@@ -1197,7 +1197,6 @@ class TfExperiment(Experiment):
         nio.make_dirs_quiet(os.path.dirname(model_checkpoint_path))
 
         devel_batches = devel.batched(batch_size=FLAGS.batch_size, permute=False)
-        test_batches = test.batched(batch_size=FLAGS.batch_size, permute=False)
 
         epoch_steps = len(train.to_list()) // FLAGS.batch_size
 
@@ -1285,8 +1284,9 @@ class TfExperiment(Experiment):
             # Create a progress logger to monitor training
             epoch_width = int(np.log10(FLAGS.num_epochs)) + 1
             with trange(FLAGS.num_epochs, desc='Training') as train_log:
-                # Save the training, development, and testing metrics for our best model (as measured by devel MCC)
-                best_train_metrics, best_devel_metrics = {}, {'MCC': 0}
+                # Save the training and development metrics for our best model (as measured by devel MCC).
+                # The test set is evaluated only once after all epochs finish.
+                best_train_metrics, best_devel_metrics = {}, {'MCC': -np.inf}
 
                 # Iterate over training epochs
                 for i in train_log:
@@ -1334,28 +1334,15 @@ class TfExperiment(Experiment):
                          "; ".join("{}: {}".format(k, v) for k, v in format_(devel_metrics, log_metrics).items()))
                     )
 
-                    sess.run(summarizer.test.reset_op)
-                    for batch in test_batches:
-                        sess.run([summarizer.test.metrics, summarizer.test.metric_ops],
-                                 batch.feed(model, training=False))
-                    test_metrics, test_summary = sess.run([summarizer.test.metrics, summarizer.test.summary])
-                    summary_writer.add_summary(test_summary, global_step=global_step)
-
-                    train_log.write(
-                        ('Epoch %0' + str(epoch_width) + 'd. Test: %s') %
-                        (i + 1,
-                         "; ".join("{}: {}".format(k, v) for k, v in format_(test_metrics, log_metrics).items()))
-                    )
                     # If this run did better on the dev set, save it as the new best model
                     if devel_metrics['MCC'] > best_devel_metrics['MCC']:
                         best_devel_metrics = devel_metrics
                         best_train_metrics = train_metrics
-                        best_test_metrics = test_metrics
 
                         # Save the model
                         saver.save(sess, model_checkpoint_path, global_step=global_step)
             print('Training complete!')
-            return model, best_train_metrics, best_devel_metrics, best_test_metrics
+            return model, best_train_metrics, best_devel_metrics
 
     def test_predict(self, model, test):
         model_summaries_dir, model_checkpoint_path = self.get_model_file()
@@ -1766,7 +1753,7 @@ def main(argv):
     if FLAGS.do_train:
         fetches = experiment.run_model(model, train, devel, test, weights=weights)
         model = fetches[0]
-        results.extend(zip(fetches[1:], ['Train', 'Devel', 'Test']))
+        results.extend(zip(fetches[1:], ['Train', 'Devel']))
 
     nio.make_dirs_quiet(output_dir)
     # Evaluate testing performance exactly as described above for development
@@ -3077,7 +3064,6 @@ class TfExperiment(Experiment):
         nio.make_dirs_quiet(os.path.dirname(model_checkpoint_path))
 
         devel_batches = devel.batched(batch_size=FLAGS.batch_size, permute=False)
-        test_batches = test.batched(batch_size=FLAGS.batch_size, permute=False)
 
         epoch_steps = len(train.to_list()) // FLAGS.batch_size
 
@@ -3165,8 +3151,9 @@ class TfExperiment(Experiment):
             # Create a progress logger to monitor training
             epoch_width = int(np.log10(FLAGS.num_epochs)) + 1
             with trange(FLAGS.num_epochs, desc='Training') as train_log:
-                # Save the training, development, and testing metrics for our best model (as measured by devel MCC)
-                best_train_metrics, best_devel_metrics = {}, {'MCC': 0}
+                # Save the training and development metrics for our best model (as measured by devel MCC).
+                # The test set is evaluated only once after all epochs finish.
+                best_train_metrics, best_devel_metrics = {}, {'MCC': -np.inf}
 
                 # Iterate over training epochs
                 for i in train_log:
@@ -3214,29 +3201,15 @@ class TfExperiment(Experiment):
                          "; ".join("{}: {}".format(k, v) for k, v in format_(devel_metrics, log_metrics).items()))
                     )
 
-                    sess.run(summarizer.test.reset_op)
-                    for batch in test_batches:
-                        sess.run([summarizer.test.metrics, summarizer.test.metric_ops],
-                                 batch.feed(model, training=False))
-                    test_metrics, test_summary = sess.run([summarizer.test.metrics, summarizer.test.summary])
-                    summary_writer.add_summary(test_summary, global_step=global_step)
-
-                    
-                    train_log.write(
-                        ('Epoch %0' + str(epoch_width) + 'd. Test: %s') %
-                        (i + 1,
-                         "; ".join("{}: {}".format(k, v) for k, v in format_(test_metrics, log_metrics).items()))
-                    )
                     # If this run did better on the dev set, save it as the new best model
                     if devel_metrics['MCC'] > best_devel_metrics['MCC']:
                         best_devel_metrics = devel_metrics
                         best_train_metrics = train_metrics
-                        best_test_metrics = test_metrics
 
                         # Save the model
                         saver.save(sess, model_checkpoint_path, global_step=global_step)
             print('Training complete!')
-            return model, best_train_metrics, best_devel_metrics, best_test_metrics
+            return model, best_train_metrics, best_devel_metrics
 
     def test_predict(self, model, test):
         model_summaries_dir, model_checkpoint_path = self.get_model_file()
@@ -3601,7 +3574,7 @@ def main(argv):
     if FLAGS.do_train:
         fetches = experiment.run_model(model, train, devel, test, weights=weights)
         model = fetches[0]
-        results.extend(zip(fetches[1:], ['Train', 'Devel', 'Test']))
+        results.extend(zip(fetches[1:], ['Train', 'Devel']))
 
     nio.make_dirs_quiet(output_dir)
     # Evaluate testing performance exactly as described above for development
@@ -3627,6 +3600,3 @@ if __name__ == '__main__':
     flags.mark_flag_as_required('output_dir')
     tf.logging.set_verbosity(tf.logging.DEBUG)
     tf.app.run()
-
-
-
